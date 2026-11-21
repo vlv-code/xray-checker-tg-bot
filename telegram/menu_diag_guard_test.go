@@ -287,6 +287,10 @@ func TestNodesSubsCallbacksGuardAndDelsubParse(t *testing.T) {
 // menu:nodes:exclpg: fallback path answer with their own success/error toasts
 // («🗑 Подписка удалена» / «❌ Нода не найдена»), so both prefixes join the
 // membership set; menu:subsadd answers with its own arm toast too.
+// Wave O-B4 register (user-ratified 2026-11-21): the four non-diag pager
+// prefixes answer with the «Стр. N из M» page-info toast, so they leave the
+// nonMembers list and join the members (menu:checkhostpg:2 was previously
+// pinned as a generic-ack view route — replaced by the page-info toast).
 func TestIsToastCallbackDataMembership(t *testing.T) {
 	members := []string{
 		"menu:toggle_proxy:p:1",
@@ -305,6 +309,12 @@ func TestIsToastCallbackDataMembership(t *testing.T) {
 		"menu:nodes:delsub:n:0",
 		"menu:nodes:exclpg:m31a:2",
 		"menu:subsadd",
+		// Wave O-B4 register: the non-diag pagers answer with the
+		// «Стр. N из M» page-info toast.
+		"menu:statuspg:2",
+		"menu:stats:incpg:m31a:3",
+		"menu:checkhostpg:2",
+		"menu:cheburpg:2",
 	}
 	for _, d := range members {
 		if !isToastCallbackData(d) {
@@ -315,10 +325,10 @@ func TestIsToastCallbackDataMembership(t *testing.T) {
 		"menu:main",
 		"menu:settings",
 		"menu:diag",
-		// Wave H6 register: the Check-Host per-host check and pager are view
-		// routes (open to allowed chats, generic acknowledgement).
+		// Wave H6 register: the Check-Host per-host check stays a plain view
+		// route (open to allowed chats, generic acknowledgement); the pager
+		// left this list in wave O-B4 (page-info toast).
 		"menu:checkhosth:1.1.1.1:443",
-		"menu:checkhostpg:2",
 		"menu:quiet:toggle",
 		"menu:nodes:digest",
 		"menu:toggle_icons",

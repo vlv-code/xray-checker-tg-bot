@@ -37,6 +37,7 @@ Agent instructions: [AGENTS.md](AGENTS.md) | Policy: [.agents/project_knowledge/
 * ⚡ **Multi-Stage Diagnostics (`/diag`)**: Pinpoints exact point of failure (DNS, TCP, TLS, Xray session reset, CDN blocking).
 * 📡 **Check-Host.net Integration**: Automatic multi-node reachability checks from Russia and worldwide locations during outages (the 📡 antenna icon marks all Check-Host menu surfaces; 🌐 stays reserved for the web dashboard).
 * **Cheburcheck Active Probing**: active blocking probes from Russian scanner nodes (per-scanner tokens configured in code, no API key) via the `/cheburcheck <host>` command, the «🛡️ Cheburcheck» menu button (with the «✍️ Проверить свой хост» manual input), and offline-node diagnostics enrichment. Setting `CHEBURCHECK_API_KEY` switches probing to API-key mode: all public scanners run in one Bearer-authenticated stream and per-scanner tokens are ignored (the key wins).
+* 💬 **Inline Mode & Deep Links**: enable inline mode once via @BotFather (`/setinline`), then type `@<bot> <host>` in any chat to send a one-tap web-check card (Check-Host.net TCP + Cheburcheck RF probe, plain web buttons — zero bot-side state); deep links work too: `t.me/<bot>?start=<host>` or `/start <host[:port]>` replies with the same card.
 * ⏱️ **Runtime Interval Tuning**: `/interval <seconds>` command and interactive menu presets.
 * 🔄 **Auto-Reloading Subscriptions**: Multiple subscription URLs (Base64, JSON, share links) with automated periodic sync.
 * 📊 **Prometheus Metrics**: Exports `/metrics` for Grafana scraping and supports Prometheus Pushgateway.
@@ -82,6 +83,7 @@ All features are accessible via the interactive **`/menu`** or direct chat comma
 | `/noderename <old> <new>` | Rename a node (token, subscriptions and settings follow; static `NODES` entries are renamed in the config) |
 | `/digest` | Trigger an immediate status digest in chat |
 | `/id` | Print this chat's `chat_id` and `topic_id` for `TELEGRAM_CHAT_IDS` |
+| `/cancel` | Cancel a pending bot input (host entry, subscription URL, node rename) |
 | `/help` | Display quick help summary |
 
 ### Groups and Forum Topics

@@ -35,6 +35,28 @@ func parseCommand(text string) (cmd string, arg string) {
 	return cmd, arg
 }
 
+// parseStartPayloadHost parses a /start deep-link payload as host[:port]
+// (wave O-B7): the port must be numeric (stripCheburPort only strips numeric
+// ports — a leftover ':' in the validated host means the port was garbage),
+// the host must survive validateCheburHostInput (no whitespace, paths or
+// schemes). Anything that does not parse as a host returns "" — the caller
+// falls back to the default /start behavior.
+func parseStartPayloadHost(arg string) string {
+	arg = strings.TrimSpace(arg)
+	if arg == "" {
+		return ""
+	}
+	host := stripCheburPort(arg)
+	if err := validateCheburHostInput(arg, host); err != nil {
+		return ""
+	}
+	if strings.Contains(host, ":") {
+		// Non-numeric port (or bracket-less IPv6) is not a host[:port] pair.
+		return ""
+	}
+	return host
+}
+
 func (b *Bot) handleMessage(msg *telego.Message) {
 	if !b.allowedChatIDs[msg.Chat.ID] {
 		logger.Warn("Telegram: ignoring message from unauthorized chat %d (%s)", msg.Chat.ID, msg.Chat.Username)
@@ -49,6 +71,15 @@ func (b *Bot) handleMessage(msg *telego.Message) {
 	kind, payload, pending := b.takePending(msg.Chat.ID)
 
 	cmd, arg := parseCommand(msg.Text)
+
+	// Wave O-B5: /cancel is handled BEFORE the mutating/pending gates — it
+	// only disarms the chat's pending text input (a clear is harmless, same
+	// contract as the menu:cancelinput callback route: not admin-gated), so
+	// any member of an allowed chat may abort an armed input flow.
+	if cmd == "cancel" {
+		b.handleCancelCommand(msg, pending)
+		return
+	}
 
 	mutating := map[string]bool{
 		"interval": true, "addsub": true, "delsub": true, "removesub": true,
@@ -95,7 +126,16 @@ func (b *Bot) handleMessage(msg *telego.Message) {
 	t := targetFromMessage(msg)
 
 	switch cmd {
-	case "start", "menu":
+	case "start":
+		// Wave O-B7: a /start deep-link payload that parses as host[:port]
+		// renders the web-check card; garbage/absent payloads keep the
+		// default menu.
+		if host := parseStartPayloadHost(arg); host != "" {
+			b.replyStartDeepLink(t, strings.TrimSpace(arg), host)
+			return
+		}
+		b.replyMenu(t)
+	case "menu":
 		b.replyMenu(t)
 	case "status":
 		b.replyStatus(t)
@@ -155,6 +195,21 @@ func (b *Bot) handleMessage(msg *telego.Message) {
 		go b.handleCheckUpdate(msg)
 	case "help":
 		b.replyHelp(t)
+	}
+}
+
+// handleCancelCommand implements /cancel (wave O-B5): disarms the chat's
+// pending text input and confirms. takePending in handleMessage already
+// consumed (and thus cleared) the entry, so the captured flag decides the
+// wording; the defensive clearPending keeps the contract explicit. Deliberately
+// NOT in the mutating map — a clear is harmless and any member of an allowed
+// chat may abort an input flow.
+func (b *Bot) handleCancelCommand(msg *telego.Message, wasPending bool) {
+	b.clearPending(msg.Chat.ID)
+	if wasPending {
+		b.replyCommand(msg, "🚫 Ввод отменён.")
+	} else {
+		b.replyCommand(msg, "🚫 Нечего отменять.")
 	}
 }
 
@@ -539,7 +594,8 @@ func (b *Bot) getHelpText() string {
 		"/quiet — настройки тихого режима\n" +
 		"/tz [пояс] — часовой пояс бота (Europe/Moscow, UTC и др.)\n" +
 		"/targets — список целевых серверов проверки\n" +
-		"/id — ID чата и топика (для TELEGRAM_CHAT_IDS)\n"
+		"/id — ID чата и топика (для TELEGRAM_CHAT_IDS)\n" +
+		"/cancel — отменить ожидание ввода\n"
 	if b.subs != nil {
 		text += "/subs — список подписок\n" +
 			"/addsub &lt;URL&gt; — добавить подписку\n" +
@@ -564,6 +620,20 @@ func (b *Bot) getHelpText() string {
 
 func (b *Bot) replyHelp(t ChatTarget) {
 	b.sendOrUpdateMenu(t, b.getHelpText(), MainMenuMarkup())
+}
+
+// replyStartDeepLink renders the /start deep-link check card (wave O-B7):
+// «Проверить <host>?» plus two web URL buttons (the Check-Host TCP page keeps
+// the host:port payload, the Cheburcheck probe gets the bare host) and the
+// in-chat full-probe hint. Zero bot-side state — the buttons are plain web
+// links. The card is a one-off send (not the persistent menu).
+func (b *Bot) replyStartDeepLink(t ChatTarget, payload, host string) {
+	checkHostURL, cheburURL := webCheckURLs(payload, host)
+	text := fmt.Sprintf("🔎 <b>Проверить %s</b>?\n\n"+
+		"Выберите веб-проверку — она откроется в браузере на узлах Check-Host.net / Cheburcheck:",
+		escapeHTML(host)) +
+		"\n\n💡 <code>/cheburcheck " + escapeHTML(host) + "</code> — полная проверка в чате"
+	_, _ = b.sendWithMarkup(t, text, webCheckMarkup(checkHostURL, cheburURL))
 }
 
 func (b *Bot) handleCheckUpdate(msg *telego.Message) {

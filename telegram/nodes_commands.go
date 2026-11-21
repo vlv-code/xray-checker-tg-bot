@@ -265,6 +265,22 @@ func copyTextButton(label, value string) (telego.InlineKeyboardButton, bool) {
 	return telego.InlineKeyboardButton{Text: label}.WithCopyText(&telego.CopyTextButton{Text: value}), true
 }
 
+// btnCopyIcon is the copy-text variant of the btnIcon dual-layer contract
+// (wave O-B2): the PLAIN fallback emoji rides in Text (copy button labels
+// render verbatim), the animated pack icon is attached via
+// IconCustomEmojiID gated by the ✨ layer, the raw payload stays untouched in
+// CopyText. Same omit-on-overflow contract as copyTextButton.
+func btnCopyIcon(icon Icon, label, value string) (telego.InlineKeyboardButton, bool) {
+	b, ok := copyTextButton(icon.Fallback+label, value)
+	if !ok {
+		return b, false
+	}
+	if customEmojiEnabled.Load() && icon.CustomID != "" {
+		b = b.WithIconCustomEmojiID(icon.CustomID)
+	}
+	return b, true
+}
+
 // nodeAddDockerCommand composes the docker run one-liner for a freshly
 // registered node (the former «Способ 2» <pre> block, now a copy payload).
 func nodeAddDockerCommand(name, reportURL, token string) string {
@@ -317,21 +333,21 @@ func nodeAddCommandCopyParts(cmd string) []string {
 // cannot fit degrade to a hint row instead of a dead button.
 func nodeAddCopyMarkup(name, token, reportURL string) *telego.InlineKeyboardMarkup {
 	var rows [][]telego.InlineKeyboardButton
-	if b, ok := copyTextButton(IconCopy.Render(false)+" Токен ноды · "+shortPreview(token, 8), token); ok {
+	if b, ok := btnCopyIcon(IconCopy, " Токен ноды · "+shortPreview(token, 8), token); ok {
 		rows = append(rows, tu.InlineKeyboardRow(b))
 	}
-	if b, ok := copyTextButton(IconCopy.Render(false)+" URL отчёта · "+reportURLPreview(reportURL), reportURL); ok {
+	if b, ok := btnCopyIcon(IconCopy, " URL отчёта · "+reportURLPreview(reportURL), reportURL); ok {
 		rows = append(rows, tu.InlineKeyboardRow(b))
 	}
-	cmdLabel := IconCopy.Render(false) + " Команда запуска · xray-node-" + name
+	cmdLabel := " Команда запуска · xray-node-" + name
 	if parts := nodeAddCommandCopyParts(nodeAddDockerCommand(name, reportURL, token)); len(parts) == 1 {
-		if b, ok := copyTextButton(cmdLabel, parts[0]); ok {
+		if b, ok := btnCopyIcon(IconCopy, cmdLabel, parts[0]); ok {
 			rows = append(rows, tu.InlineKeyboardRow(b))
 		}
 	} else if len(parts) > 1 {
 		for i, p := range parts {
 			label := fmt.Sprintf("%s · часть %d/%d", cmdLabel, i+1, len(parts))
-			if b, ok := copyTextButton(label, p); ok {
+			if b, ok := btnCopyIcon(IconCopy, label, p); ok {
 				rows = append(rows, tu.InlineKeyboardRow(b))
 			}
 		}
@@ -345,7 +361,7 @@ func nodeAddCopyMarkup(name, token, reportURL string) *telego.InlineKeyboardMark
 			btn("🔄 Обновить", "menu:nodes:health"),
 		),
 		tu.InlineKeyboardRow(
-			btn(IconBack.Render(false)+" К списку нод", "menu:nodes"),
+			btnIcon(IconBack, " К списку нод", "menu:nodes"), // Wave O-B2
 			btn("🏠 Главное меню", "menu:main"),
 		),
 	)
@@ -513,11 +529,11 @@ func (b *Bot) replyNodeSettings(msg *telego.Message) {
 		for _, e := range entries {
 			mark := ""
 			if e.Overridden {
-				mark = " ✏️"
+				mark = " 📝" // Wave O-B3: ✏️ stays reserved for the rename flow
 			}
 			fmt.Fprintf(&sb, "• %s: <code>%s</code>%s\n", e.Key, escapeHTML(e.Value), mark)
 		}
-		sb.WriteString("\n✏️ — переопределено на ноде; /nodereset возвращает к мастеру.")
+		sb.WriteString("\n📝 — переопределено на ноде; /nodereset возвращает к мастеру.")
 		b.replyCommand(msg, sb.String())
 	case 2:
 		b.replyCommand(msg, "Не хватает значения: /nodeset &lt;имя&gt; &lt;ключ&gt; &lt;значение&gt;")

@@ -121,8 +121,8 @@ func NodesCfgListMarkup(nodes []NodeInfo) *telego.InlineKeyboardMarkup {
 	}
 	rows = append(rows,
 		tu.InlineKeyboardRow(
-			btn(IconBack.Render(false)+" Назад", "menu:nodes"),
-			btn(mainMenuBtnText, "menu:main"), // Wave M4: unified ☰ label (🏠 is master-only per K-B3)
+			btnIcon(IconBack, " Назад", "menu:nodes"), // Wave O-B2: animated layer covers the back rows
+			btn(mainMenuBtnText, "menu:main"),         // Wave M4: unified ☰ label (🏠 is master-only per K-B3)
 		),
 	)
 	return tu.InlineKeyboard(rows...)
@@ -204,8 +204,8 @@ func NodeCfgMarkup(node string, enabled bool, entries []NodeSettingEntry) *teleg
 		))
 	}
 	rows = append(rows, tu.InlineKeyboardRow(
-		btn(IconBack.Render(false)+" К списку нод", "menu:nodes:cfg"),
-		btn(mainMenuBtnText, "menu:main"), // Wave M4: unified ☰ label (🏠 is master-only per K-B3)
+		btnIcon(IconBack, " К списку нод", "menu:nodes:cfg"), // Wave O-B2
+		btn(mainMenuBtnText, "menu:main"),                    // Wave M4: unified ☰ label (🏠 is master-only per K-B3)
 	))
 	return tu.InlineKeyboard(rows...)
 }
@@ -291,7 +291,7 @@ func (b *Bot) getNodeCfgScreen(node string) (string, *telego.InlineKeyboardMarku
 	for _, e := range entries {
 		mark := ""
 		if e.Overridden {
-			mark = " ✏️"
+			mark = " 📝" // Wave O-B3: 📝 marks text overrides; ✏️ stays reserved for the rename button
 		}
 		fmt.Fprintf(&sb, "• %s: <code>%s</code>%s\n", escapeHTML(e.Key), escapeHTML(e.Value), mark)
 	}
@@ -301,7 +301,7 @@ func (b *Bot) getNodeCfgScreen(node string) (string, *telego.InlineKeyboardMarku
 		sb.WriteString("\n⏸️ Нода отключена — её прокси исключены из метрик и алертов мастера.\n")
 	}
 	fmt.Fprintf(&sb, "\n🚫 Исключено прокси: <b>%d</b>\n", b.nodeExcludedProxyCount(node))
-	sb.WriteString("\n✏️ — переопределено на ноде; «↩️ Сбросить» возвращает к мастеру.\n")
+	sb.WriteString("\n📝 — переопределено на ноде; «↩️ Сбросить» возвращает к мастеру.\n")
 	sb.WriteString("Точные значения: /nodeset &lt;имя&gt; &lt;ключ&gt; &lt;значение&gt;\n")
 	// Wave-F B10: one unified hint wording for ALL omission branches
 	// (exclusions / cycle buttons / Wave-G5 toggle and rename buttons omitted).
@@ -434,7 +434,7 @@ func (b *Bot) getNodeExclusionsView(node string, page int, notice string) (strin
 
 	var navRow []telego.InlineKeyboardButton
 	if cb, ok := cbNodeCfg("menu:nodes:cfg:", node); ok {
-		navRow = append(navRow, btn(IconBack.Render(false)+" К настройкам ноды", cb))
+		navRow = append(navRow, btnIcon(IconBack, " К настройкам ноды", cb)) // Wave O-B2
 	}
 	navRow = append(navRow, btn(mainMenuBtnText, "menu:main")) // Wave M4: unified ☰ label (🏠 is master-only per K-B3)
 	rows = append(rows, tu.InlineKeyboardRow(navRow...))
@@ -563,7 +563,7 @@ func nodeSubsConfirmMarkup(nodeName string, idx int) *telego.InlineKeyboardMarku
 	if !cancelOK {
 		cancelCb = "menu:nodes:cfg"
 	}
-	rows = append(rows, tu.InlineKeyboardRow(btn(IconBack.Render(false)+" Отмена", cancelCb)))
+	rows = append(rows, tu.InlineKeyboardRow(btnIcon(IconBack, " Отмена", cancelCb))) // Wave O-B2
 	return tu.InlineKeyboard(rows...)
 }
 
@@ -594,7 +594,7 @@ func nodeResetConfirmMarkup(node string) *telego.InlineKeyboardMarkup {
 	if !cancelOK {
 		cancelCb = "menu:nodes:cfg"
 	}
-	rows = append(rows, tu.InlineKeyboardRow(btn(IconBack.Render(false)+" Отмена", cancelCb)))
+	rows = append(rows, tu.InlineKeyboardRow(btnIcon(IconBack, " Отмена", cancelCb))) // Wave O-B2
 	return tu.InlineKeyboard(rows...)
 }
 
@@ -637,6 +637,6 @@ func nodeDelConfirmMarkup(node string) *telego.InlineKeyboardMarkup {
 	if !cancelOK {
 		cancelCb = "menu:nodes:cfg"
 	}
-	rows = append(rows, tu.InlineKeyboardRow(btn(IconBack.Render(false)+" Отмена", cancelCb)))
+	rows = append(rows, tu.InlineKeyboardRow(btnIcon(IconBack, " Отмена", cancelCb))) // Wave O-B2
 	return tu.InlineKeyboard(rows...)
 }

@@ -29,6 +29,14 @@ const maxCallbackDataBytes = 64
 
 // pagerButton builds a callback button, degrading to the no-op route when
 // the composed data would exceed the Telegram callback_data limit.
+//
+// Wave O-B1 decision (documented, NOT merged into btnIcon): the pager glyphs
+// («⬅️»/«➡️») have NO legend Icon role (IconBack ↩️ is a different glyph, and
+// no forward/prev role exists in the icons.go taxonomy), so there is nothing
+// to route through the dual layer — pagerButton stays a plain-glyph builder
+// and structurally satisfies the plain-fallback contract (it never touches
+// renderIcon; pinned byte-exactly by
+// TestStatusPagePagerRowsPlainFallbackContract in button_text_guard_test.go).
 func pagerButton(text, data string) telego.InlineKeyboardButton {
 	if len(data) > maxCallbackDataBytes {
 		data = pagerRouteNoop

@@ -314,12 +314,14 @@ func TestMenuNodesCfgPrefixOrdering(t *testing.T) {
 }
 
 // TestMenuNodesCfgNodeScreenRenders: menu:nodes:cfg:m31a renders the
-// /nodeset-style screen (header, entries, ✏️ override mark, exclusions count
-// line, /nodeset hint) with subs/excl/cycle/reset/back buttons.
+// /nodeset-style screen (header, entries, 📝 override mark — wave O-B3
+// disambiguation, the ✏️ pencil stays reserved for the rename button —
+// exclusions count line, /nodeset hint) with subs/excl/cycle/reset/back
+// buttons.
 func TestMenuNodesCfgNodeScreenRenders(t *testing.T) {
 	ft, api := newFakeTelegramBot(t)
 	mgr := newCfgRecordingManager("m31a")
-	_ = mgr.SetNodeSetting("m31a", "check_method", "status") // override → ✏️
+	_ = mgr.SetNodeSetting("m31a", "check_method", "status") // override → 📝
 	b, cm := newCfgTestBot(t, api, []int64{1001}, mgr)
 	_ = cm.Update(func(c *BotConfig) {
 		c.DisabledProxies = []string{"m31a/idx1", "other/zzz"}
@@ -336,7 +338,7 @@ func TestMenuNodesCfgNodeScreenRenders(t *testing.T) {
 	for _, want := range []string{
 		"Настройки ноды m31a",
 		"check_interval: <code>300</code>",
-		"check_method: <code>status</code> ✏️",
+		"check_method: <code>status</code> 📝",
 		"🚫 Исключено прокси: <b>1</b>",
 		"переопределено на ноде",
 		"Точные значения: /nodeset",
@@ -389,7 +391,7 @@ func TestMenuNodesCfgCycleAppliesSetting(t *testing.T) {
 		t.Fatalf("expected the node screen to re-render after the cycle")
 	}
 	text, _ := edits[len(edits)-1].Params["text"].(string)
-	if !strings.Contains(text, "check_method: <code>status</code> ✏️") {
+	if !strings.Contains(text, "check_method: <code>status</code> 📝") {
 		t.Errorf("expected re-rendered screen to show the new value status, got: %s", text)
 	}
 

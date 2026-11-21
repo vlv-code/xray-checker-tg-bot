@@ -92,7 +92,14 @@ func isToastCallbackData(data string) bool {
 		strings.HasPrefix(data, "menu:nodes:exclpg:") ||
 		data == "menu:subsadd" ||
 		// Wave L-1: the «Отмена» route answers with the «Ввод отменён» toast.
-		data == "menu:cancelinput"
+		data == "menu:cancelinput" ||
+		// Wave O-B4: the non-diag pagers answer with the «Стр. N из M»
+		// page-info toast (the diag details pager keeps its menu:diag:noop:*
+		// route handled above).
+		strings.HasPrefix(data, "menu:statuspg:") ||
+		strings.HasPrefix(data, "menu:stats:incpg:") ||
+		strings.HasPrefix(data, "menu:checkhostpg:") ||
+		strings.HasPrefix(data, "menu:cheburpg:")
 }
 
 // isPendingKeepRoute reports whether the callback route never changes the
@@ -168,6 +175,17 @@ func toggleDebounceCheck(chatID int64, msgID int, data string) bool {
 // pendingInputTTL (5 minutes), and the «🚫 Отмена» row is rendered below the
 // prompt text.
 const promptTTLHint = "\n\n⏱ Ввод активен 5 минут · 🚫 Отмена — ниже"
+
+// answerPageToast answers a pager tap with the «Стр. N из M» page-info toast
+// (wave O-B4): the four non-diag pager prefixes are self-toasting
+// (isToastCallbackData), so this is their ONLY acknowledgement — the generic
+// immediate ack is skipped for them. Best-effort: a nil api degrades to a
+// silent no-op like the rest of the ack paths.
+func (b *Bot) answerPageToast(cbID string, page, totalPages int) {
+	if b.api != nil {
+		_ = b.api.AnswerCallbackQuery(b.ctx, tu.CallbackQuery(cbID).WithText(fmt.Sprintf("Стр. %d из %d", page, totalPages)))
+	}
+}
 
 func (b *Bot) handleCallbackQuery(cb *telego.CallbackQuery) {
 	if cb.Message == nil {
@@ -1041,19 +1059,29 @@ func (b *Bot) handleCallbackQuery(cb *telego.CallbackQuery) {
 			// Wave K-B1 integration (I2): the incident journal pager —
 			// route «menu:stats:incpg:<filter>:<page>»; the tab keyboard is
 			// rebuilt for the filter and the page row comes from B1's
-			// renderIncidentsPage. View route — not gated, not self-toasting.
+			// renderIncidentsPage. Wave O-B4: the tap answers with the
+			// «Стр. N из M» toast (self-toasting route). Malformed pages
+			// still ack (plainly) so the client spinner never hangs.
 			rest := strings.TrimPrefix(cb.Data, "menu:stats:incpg:")
 			sep := strings.LastIndex(rest, ":")
-			if sep == -1 {
-				return
-			}
 			page, err := strconv.Atoi(rest[sep+1:])
-			if err != nil {
+			if sep == -1 || err != nil {
+				if b.api != nil {
+					_ = b.api.AnswerCallbackQuery(b.ctx, tu.CallbackQuery(cb.ID))
+				}
 				return
 			}
 			filter := rest[:sep]
 			tabs := b.getNodeTabs("")
-			b.renderIncidentsPage(chatID, msgID, filter, page, IncidentsFilterMarkup(filter, tabs))
+			text, totalPages := b.getIncidentsTextPage(filter, page)
+			if page < 1 {
+				page = 1
+			}
+			if page > totalPages {
+				page = totalPages
+			}
+			b.answerPageToast(cb.ID, page, totalPages)
+			b.editWithMarkup(chatID, msgID, text, withPagerRow(IncidentsFilterMarkup(filter, tabs), incidentsPagerPrefix(filter), page, totalPages))
 		} else if strings.HasPrefix(cb.Data, "menu:stats:incidents:") {
 			filter := strings.TrimPrefix(cb.Data, "menu:stats:incidents:")
 			tabs := b.getNodeTabs("")
@@ -1237,7 +1265,8 @@ func (b *Bot) handleCallbackQuery(cb *telego.CallbackQuery) {
 			go b.handleCheburcheckHost(chatID, msgID, hostKey)
 		} else if strings.HasPrefix(cb.Data, "menu:cheburpg:") {
 			// Wave G4: Cheburcheck submenu pager. Pages clamp into range; the
-			// host list is recomputed from the current snapshot.
+			// host list is recomputed from the current snapshot. Wave O-B4:
+			// the tap answers with the «Стр. N из M» page-info toast.
 			page, _ := strconv.Atoi(strings.TrimPrefix(cb.Data, "menu:cheburpg:"))
 			// Wave K-B3: the browsed page is remembered for the probe result
 			// (the requested page — the render below clamps out-of-range
@@ -1252,12 +1281,13 @@ func (b *Bot) handleCallbackQuery(cb *telego.CallbackQuery) {
 			if page > totalPages {
 				page = totalPages
 			}
+			b.answerPageToast(cb.ID, page, totalPages)
 			b.editWithMarkup(chatID, msgID, b.getCheburMenuText(len(hosts)), CheburMenuMarkup(hosts, page, totalPages))
 		} else if strings.HasPrefix(cb.Data, "menu:checkhostpg:") {
 			// Wave H6: the pager recomputes the UNION list (subscription
 			// hosts + customs) from the current sources, mirroring the
-			// menu:cheburpg: recompute-and-clamp discipline. View route — not
-			// gated, not self-toasting.
+			// menu:cheburpg: recompute-and-clamp discipline. Wave O-B4: the
+			// tap answers with the «Стр. N из M» page-info toast.
 			page, _ := strconv.Atoi(strings.TrimPrefix(cb.Data, "menu:checkhostpg:"))
 			items := b.checkHostListItems()
 			totalPages := menuTotalPages(len(items), menuListPageSize)
@@ -1267,14 +1297,23 @@ func (b *Bot) handleCallbackQuery(cb *telego.CallbackQuery) {
 			if page > totalPages {
 				page = totalPages
 			}
+			b.answerPageToast(cb.ID, page, totalPages)
 			b.editWithMarkup(chatID, msgID, b.getCheckHostMenuText(), CheckHostMenuMarkup(items, page, totalPages))
 		} else if strings.HasPrefix(cb.Data, "menu:statuspg:") {
 			// Wave K-B1 integration (I1): the /status pager. Pages clamp into
-			// range inside renderStatusPage. View route — not gated, not
-			// self-toasting. Order invariant: this prefix branch can never
+			// range. Wave O-B4: the tap answers with the «Стр. N из M»
+			// page-info toast. Order invariant: this prefix branch can never
 			// collide with the bare exact case "menu:status" above.
 			page, _ := strconv.Atoi(strings.TrimPrefix(cb.Data, "menu:statuspg:"))
-			b.renderStatusPage(chatID, msgID, page)
+			text, totalPages := b.getStatusPageText(page)
+			if page < 1 {
+				page = 1
+			}
+			if page > totalPages {
+				page = totalPages
+			}
+			b.answerPageToast(cb.ID, page, totalPages)
+			b.editWithMarkup(chatID, msgID, text, StatusPageMarkup(page, totalPages))
 		} else if strings.HasPrefix(cb.Data, "menu:interval:set:") {
 			secStr := strings.TrimPrefix(cb.Data, "menu:interval:set:")
 			if sec, err := strconv.Atoi(secStr); err == nil && sec >= 10 {

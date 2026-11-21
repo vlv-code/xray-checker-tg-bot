@@ -600,6 +600,11 @@ func (b *Bot) dispatchUpdate(update telego.Update) {
 		b.handleMessage(update.Message)
 	} else if update.CallbackQuery != nil {
 		b.handleCallbackQuery(update.CallbackQuery)
+	} else if update.InlineQuery != nil {
+		// Wave O-B6: inline mode — one stateless web-check article per
+		// host-shaped query. Inline results are rendered by the CLIENT in
+		// any chat, so the chat allowlist (bot-sent messages) does not apply.
+		b.handleInlineQuery(update.InlineQuery)
 	}
 }
 

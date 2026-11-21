@@ -262,6 +262,45 @@ func TestButtonTextDisabledLayerPlain(t *testing.T) {
 	}
 }
 
+// TestStatusPagePagerRowsPlainFallbackContract (wave O-B1 decision pin): the
+// StatusPageMarkup pager rows («⬅️ / · Стр. N/M · / ➡️») intentionally stay
+// OUTSIDE the btnIcon dual-layer merge — there is no IconForward/IconPrev
+// legend role (⬅️/➡️ have no pack icons, and pagerButton must not depend on
+// icons.go), so the pager keeps its own plain-glyph builder. The enforceable
+// contract is the PLAIN fallback shape: with the ✨ layer FORCED ON the pager
+// glyphs stay byte-identical, carry NO tg-emoji markup and NO
+// IconCustomEmojiID. (The rows are also inside guardInventoryButtons — this
+// pin locks their exact bytes.)
+func TestStatusPagePagerRowsPlainFallbackContract(t *testing.T) {
+	SetCustomEmojiEnabled(true)
+	t.Cleanup(func() { SetCustomEmojiEnabled(false) })
+
+	mk := StatusPageMarkup(2, 3)
+	if mk == nil || len(mk.InlineKeyboard) == 0 {
+		t.Fatalf("StatusPageMarkup(2,3) must render the pager row")
+	}
+	pager := mk.InlineKeyboard[0]
+	want := []struct{ text, data string }{
+		{"⬅️", "menu:statuspg:1"},
+		{"· Стр. 2/3 ·", "menu:noop"},
+		{"➡️", "menu:statuspg:3"},
+	}
+	if len(pager) != len(want) {
+		t.Fatalf("pager row must render %d buttons, got %d: %+v", len(want), len(pager), pager)
+	}
+	for i, w := range want {
+		if pager[i].Text != w.text || pager[i].CallbackData != w.data {
+			t.Errorf("pager row [%d] drifted: got (%q, %q), want (%q, %q)", i, pager[i].Text, pager[i].CallbackData, w.text, w.data)
+		}
+		if pager[i].IconCustomEmojiID != "" {
+			t.Errorf("pager row [%d] must carry NO IconCustomEmojiID (plain fallback contract), got %q", i, pager[i].IconCustomEmojiID)
+		}
+		if strings.Contains(pager[i].Text, "<tg-emoji") {
+			t.Errorf("pager row [%d] must never carry raw tg-emoji markup", i)
+		}
+	}
+}
+
 // TestNoRenderIconInButtonConstructionSource is the source-level guard:
 // menu.go and callbacks.go construct ONLY inline-keyboard buttons (no
 // message-text rendering), so ANY occurrence of `renderIcon(` in them — code
