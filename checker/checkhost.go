@@ -442,9 +442,16 @@ func EvaluateCheckHostVerdict(ruAvailable, worldAvailable bool) string {
 func FormatCheckHostReport(summary *CheckHostSummary) string {
 	var sb strings.Builder
 
-	kindLabel := "(TCP)"
-	if summary.CheckKind == "ping" {
-		kindLabel = "(PING)"
+	// Explicit kind→label map (wave O-A1): "tcp" → "(TCP)", "ping" →
+	// "(PING)"; unknown/empty kinds keep the historical "(TCP)" label for
+	// back-compat instead of relying on a catch-all default branch.
+	kindLabels := map[string]string{
+		"tcp":  "(TCP)",
+		"ping": "(PING)",
+	}
+	kindLabel := kindLabels[summary.CheckKind]
+	if kindLabel == "" {
+		kindLabel = "(TCP)"
 	}
 	sb.WriteString(fmt.Sprintf("🌐 <b>Результаты Check-Host для</b> <code>%s</code> <b>%s:</b>\n\n", html.EscapeString(summary.Host), kindLabel))
 

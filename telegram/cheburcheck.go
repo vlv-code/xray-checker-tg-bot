@@ -6,19 +6,32 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mymmrac/telego"
 
 	"xray-checker/checker"
+	"xray-checker/logger"
 )
 
+// cheburFallbackWarnOnce guards the one-time diagnostic (wave O-A3) for the
+// fallback path below: bot wiring is expected to inject the process-wide
+// client via SetCheburcheckClient; if it didn't, warn once per process so
+// the skipped wiring is visible without spamming the log on every command.
+var cheburFallbackWarnOnce sync.Once
+
 // resolveCheburClient returns the injected client or lazily builds the default
-// one from DefaultCheburScanners (inactive while that list is empty).
+// one from DefaultCheburScanners (inactive while that list is empty). The
+// fallback firing means the bot wiring was skipped — surfaced by the one-time
+// Warn above.
 func (b *Bot) resolveCheburClient() *checker.CheburcheckClient {
 	if b.cheburClient != nil {
 		return b.cheburClient
 	}
+	cheburFallbackWarnOnce.Do(func() {
+		logger.Warn("cheburcheck: bot wiring skipped — per-call clients in use (report to maintainer)")
+	})
 	return checker.NewCheburcheckClient("", 0, checker.DefaultCheburScanners)
 }
 

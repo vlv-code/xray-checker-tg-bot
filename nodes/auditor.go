@@ -8,11 +8,12 @@ import (
 	"xray-checker/checker"
 )
 
-// AuditTarget is one deduplicated host to audit via Check-Host.
+// AuditTarget is one deduplicated host to audit via Check-Host. All targets
+// are TCP checks: UDP-protocol proxies are excluded upstream (app/nodes.go),
+// and the dead IsUDP/CheckPing path was removed in wave O-A5.
 type AuditTarget struct {
 	Address string // host:port — TCP check target and result key
-	Host    string // bare host — UDP ping target
-	IsUDP   bool
+	Host    string // bare host portion of Address (no port)
 	Name    string // display proxy name
 }
 
@@ -131,23 +132,13 @@ func (a *Auditor) runOnce() {
 			time.Sleep(auditorRateLimit)
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		var summary *checker.CheckHostSummary
-		var err error
-		if t.IsUDP {
-			summary, err = a.client.CheckPing(ctx, t.Host, nil)
-		} else {
-			summary, err = a.client.CheckTCP(ctx, t.Address, nil)
-		}
+		summary, err := a.client.CheckTCP(ctx, t.Address, nil)
 		cancel()
 		if err != nil || summary == nil {
 			continue
 		}
-		key := t.Address
-		if t.IsUDP {
-			key = t.Host
-		}
 		a.mu.Lock()
-		a.results[key] = *summary
+		a.results[t.Address] = *summary
 		a.mu.Unlock()
 	}
 }

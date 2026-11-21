@@ -158,3 +158,43 @@ func TestFmtAgeIcon(t *testing.T) {
 		}
 	}
 }
+
+// TestAgeIconDynFrom pins the wave O-A2 robustness contract of the
+// fmtAgeIconDyn parse step: the leading icon token is split explicitly and
+// validated against the known IconTime fallback. Byte-identity with the
+// legacy TrimPrefix behavior is pinned for real fmtAgeIcon output in both
+// dual-layer modes; a hypothetical future change of fmtAgeIcon's shape
+// (different leading token, no leading icon) degrades to the unchanged
+// plain string — never a duplicated or mangled icon prefix.
+func TestAgeIconDynFrom(t *testing.T) {
+	// Byte-identity with the current fmtAgeIconDyn contract, both layers.
+	for _, enabled := range []bool{false, true} {
+		withCustomEmoji(t, enabled)
+		for _, d := range []time.Duration{0, 30 * time.Second, 5 * time.Minute, time.Hour, 72 * time.Hour} {
+			plain := fmtAgeIcon(d)
+			want := renderIcon(IconTime) + strings.TrimPrefix(plain, IconTime.Render(false))
+			if got := ageIconDynFrom(plain); got != want {
+				t.Errorf("layer=%v ageIconDynFrom(%q) = %q, want %q", enabled, plain, got, want)
+			}
+		}
+	}
+
+	withCustomEmoji(t, false)
+	// Hypothetical fallback change: leading token no longer matches the
+	// known IconTime fallback — returned unchanged, no re-prefixing.
+	if got := ageIconDynFrom("🕒 5 мин"); got != "🕒 5 мин" {
+		t.Errorf("unknown leading token must be returned unchanged, got %q", got)
+	}
+	// No leading icon at all (unit-only shape) — unchanged.
+	if got := ageIconDynFrom("5 мин"); got != "5 мин" {
+		t.Errorf("icon-less shape must be returned unchanged, got %q", got)
+	}
+	// Empty input — unchanged.
+	if got := ageIconDynFrom(""); got != "" {
+		t.Errorf("empty input must be returned unchanged, got %q", got)
+	}
+	// Multi-space unit survives as the whole remainder after the first space.
+	if got := ageIconDynFrom("⏱️ 2 мин 30 сек"); got != "⏱️ 2 мин 30 сек" {
+		t.Errorf("multi-space unit must survive intact, got %q", got)
+	}
+}

@@ -98,6 +98,13 @@ func (a *App) initTelegram() {
 			var alertTracker *telegram.AlertTracker
 			if config.CLIConfig.Telegram.AlertStorePath != "" {
 				alertTracker = telegram.NewAlertTracker(config.CLIConfig.Telegram.AlertStorePath)
+				// Wave O-A6 one-shot legacy migration: pre-F4 check-host
+				// tracker entries (stable IDs "checkhost:<addr>") never
+				// resolve on their own — purge them once so the hosts
+				// re-fire alerts correctly on the next audit.
+				if purged := alertTracker.PurgePrefix("checkhost:"); purged > 0 {
+					logger.Warn("legacy migration: dropped %d pre-F4 check-host tracker entries (they re-fire on next audit)", purged)
+				}
 			}
 
 			chatTargets, err := telegram.ParseChatTargets(config.CLIConfig.Telegram.ChatTargets)

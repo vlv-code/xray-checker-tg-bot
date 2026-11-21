@@ -155,3 +155,66 @@ func TestFormatDowntime(t *testing.T) {
 		}
 	}
 }
+
+// TestAlertTrackerPurgePrefix pins the wave O-A6 legacy migration: entries
+// whose stable ID carries the legacy "checkhost:" prefix are dropped, the
+// count is returned, and unrelated entries survive. The map key embeds the
+// stable ID as its third segment ("chatID:threadID:stableID"), so the purge
+// matches on the stable-ID segment — a literal map-key prefix would never
+// match tracker entries written by Track().
+func TestAlertTrackerPurgePrefix(t *testing.T) {
+	tracker := NewAlertTracker()
+
+	down := time.Now()
+	tracker.Track(111, 0, 301, "checkhost:1.1.1.1:443", "CH-1", down, "CheckHost RU Block")
+	tracker.Track(222, 0, 302, "checkhost:5.5.5.5:443", "CH-2", down, "CheckHost RU Block")
+	tracker.Track(111, 0, 303, "vless-pl-1", "PL-main", down, "Offline")
+
+	if purged := tracker.PurgePrefix("checkhost:"); purged != 2 {
+		t.Fatalf("expected to purge 2 checkhost entries, got %d", purged)
+	}
+	if tracker.HasAlert(111, 0, "checkhost:1.1.1.1:443") || tracker.HasAlert(222, 0, "checkhost:5.5.5.5:443") {
+		t.Errorf("checkhost entries must be purged")
+	}
+	if !tracker.HasAlert(111, 0, "vless-pl-1") {
+		t.Errorf("unrelated vless entry must survive the purge")
+	}
+
+	// Idempotent: a second pass finds nothing.
+	if purged := tracker.PurgePrefix("checkhost:"); purged != 0 {
+		t.Errorf("second purge must return 0, got %d", purged)
+	}
+
+	// Empty prefix is a no-op guard, never a wipe-everything.
+	tracker.Track(111, 0, 304, "vless-pl-2", "PL-2", down, "Offline")
+	if purged := tracker.PurgePrefix(""); purged != 0 {
+		t.Errorf("empty prefix must purge nothing, got %d", purged)
+	}
+	if !tracker.HasAlert(111, 0, "vless-pl-2") {
+		t.Errorf("empty prefix must not remove entries")
+	}
+}
+
+// TestAlertTrackerPurgePrefixPersists pins that the purge is written through
+// to the persistent store: a reloaded tracker sees only surviving entries.
+func TestAlertTrackerPurgePrefixPersists(t *testing.T) {
+	tmpDir := t.TempDir()
+	path := tmpDir + "/alerts.json"
+
+	tracker := NewAlertTracker(path)
+	down := time.Now()
+	tracker.Track(111, 0, 401, "checkhost:1.1.1.1:443", "CH-1", down, "CheckHost RU Block")
+	tracker.Track(111, 0, 402, "vless-pl-1", "PL-main", down, "Offline")
+
+	if purged := tracker.PurgePrefix("checkhost:"); purged != 1 {
+		t.Fatalf("expected to purge 1 checkhost entry, got %d", purged)
+	}
+
+	reloaded := NewAlertTracker(path)
+	if reloaded.HasAlert(111, 0, "checkhost:1.1.1.1:443") {
+		t.Errorf("purged checkhost entry must not survive a reload")
+	}
+	if !reloaded.HasAlert(111, 0, "vless-pl-1") {
+		t.Errorf("surviving vless entry must be persisted across the purge")
+	}
+}

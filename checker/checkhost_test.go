@@ -449,3 +449,36 @@ func TestCheckHostClient_InitOversizedBodyParseError(t *testing.T) {
 		t.Errorf("expected clean init parse error, got: %v", err)
 	}
 }
+
+// TestFormatCheckHostReport_KindLabels pins the header label table (wave
+// O-A1): tcp → "(TCP)", ping → "(PING)", unknown/empty → "(TCP)" for
+// back-compat. Characterization pin: the table reproduces the pre-O behavior
+// exactly (only exact "ping" ever rendered "(PING)").
+func TestFormatCheckHostReport_KindLabels(t *testing.T) {
+	cases := []struct {
+		kind string
+		want string
+	}{
+		{"tcp", "(TCP)"},
+		{"ping", "(PING)"},
+		{"", "(TCP)"},
+		{"http", "(TCP)"},
+	}
+	for _, c := range cases {
+		summary := &CheckHostSummary{
+			Host:      "example.com",
+			CheckKind: c.kind,
+		}
+		report := FormatCheckHostReport(summary)
+		if !strings.Contains(report, c.want) {
+			t.Errorf("kind %q: expected %q in header, got: %s", c.kind, c.want, report)
+		}
+		other := "(PING)"
+		if c.want == "(PING)" {
+			other = "(TCP)"
+		}
+		if strings.Contains(report, other) {
+			t.Errorf("kind %q: unexpected %s label, got: %s", c.kind, other, report)
+		}
+	}
+}

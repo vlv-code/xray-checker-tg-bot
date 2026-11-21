@@ -636,3 +636,15 @@ func TestCheckByIP_BoundedReadOnOversizedBody(t *testing.T) {
 		t.Fatal("checkByIP did not return within 3s: response read is not bounded")
 	}
 }
+
+// TestNewProxyCheckerCheburClientNil pins the wave O-A4 removal: the checker
+// package no longer fabricates a default Cheburcheck client (it was DOA —
+// built without API credentials, so the enrichment guard always skipped it).
+// The field stays nil; the app wiring injects the real client via
+// SetCheburClient, and the enrichment nil-check skips gracefully.
+func TestNewProxyCheckerCheburClientNil(t *testing.T) {
+	pc := NewProxyChecker(nil, 10000, "", 5, "", "", 5, 1, "ip", 0)
+	if got := pc.GetCheburClient(); got != nil {
+		t.Errorf("NewProxyChecker must leave cheburClient nil (app wiring injects via SetCheburClient), got %+v", got)
+	}
+}

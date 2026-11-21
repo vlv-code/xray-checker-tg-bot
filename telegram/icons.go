@@ -151,9 +151,22 @@ func fmtLatencyIcon(ms int64) string {
 	return renderIcon(IconLatency) + fmtLatencyUnit(ms)
 }
 
+// ageIconDynFrom upgrades an fmtAgeIcon-shaped string («⏱️ 2 мин») to the
+// dual-layer rendering. The leading icon token is split explicitly (wave
+// O-A2) and validated against the known IconTime fallback: if fmtAgeIcon's
+// shape ever changes (different or missing leading icon), the input is
+// returned unchanged instead of blindly re-prefixed — no duplicated or
+// mangled icon in the output.
+func ageIconDynFrom(s string) string {
+	head, unit, ok := strings.Cut(s, " ")
+	if !ok || head != IconTime.Render(false) {
+		return s
+	}
+	return renderIcon(IconTime) + " " + unit
+}
+
 // fmtAgeIconDyn renders fmtAgeIcon through the dual-layer switch («⏱️ 2 мин»,
 // icon upgraded to tg-emoji while custom emoji are enabled).
 func fmtAgeIconDyn(d time.Duration) string {
-	rest := strings.TrimPrefix(fmtAgeIcon(d), IconTime.Render(false))
-	return renderIcon(IconTime) + rest
+	return ageIconDynFrom(fmtAgeIcon(d))
 }

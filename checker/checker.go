@@ -197,9 +197,10 @@ func NewProxyChecker(proxies []*models.ProxyConfig, startPort int, ipCheckURL st
 		checkMethod:      checkMethod,
 		checkConcurrency: checkConcurrency,
 		checkHostClient:  NewCheckHostClient("", 1500*time.Millisecond),
-		// Inactive while DefaultCheburScanners is empty (public repo) —
-		// every downstream call site no-ops gracefully.
-		cheburClient: NewCheburcheckClient("", 0, DefaultCheburScanners),
+		// cheburClient stays nil here (wave O-A4): the fabricated default
+		// was DOA — built without API credentials, so the enrichment guard
+		// in target.go always skipped it. The app wiring injects the real
+		// client via SetCheburClient; nil is handled by the same guard.
 	}
 }
 

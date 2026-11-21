@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -118,6 +119,36 @@ func (at *AlertTracker) Track(chatID int64, threadID int, messageID int, stableI
 		Reason:    reason,
 	}
 	_ = at.saveLocked()
+}
+
+// PurgePrefix removes all tracked alerts whose stable ID has the given
+// prefix and persists the trimmed state, returning how many entries were
+// dropped. The map key embeds the stable ID as its third segment
+// ("chatID:threadID:stableID"), so the match is made on the stable-ID
+// segment — a literal map-key prefix would never match entries written by
+// Track(). Wave O-A6 one-shot legacy migration entry point: pre-F4
+// check-host tracker entries (stable IDs "checkhost:<addr>") never resolve
+// on their own — dropping them lets those hosts re-fire alerts correctly on
+// the next audit. An empty prefix is a guarded no-op, never a wipe-all.
+func (at *AlertTracker) PurgePrefix(prefix string) int {
+	if prefix == "" {
+		return 0
+	}
+
+	at.mu.Lock()
+	defer at.mu.Unlock()
+
+	var purged int
+	for key, alert := range at.alerts {
+		if alert != nil && strings.HasPrefix(alert.StableID, prefix) {
+			delete(at.alerts, key)
+			purged++
+		}
+	}
+	if purged > 0 {
+		_ = at.saveLocked()
+	}
+	return purged
 }
 
 // Resolve removes, persists, and returns the active alert for a specific chat, topic and proxy.
