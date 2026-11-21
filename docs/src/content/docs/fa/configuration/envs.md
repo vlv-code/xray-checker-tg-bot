@@ -203,10 +203,10 @@ description: متغیرهای محیطی برای Xray Checker
 ### WEB_ENABLED
 
 - CLI: `--web-enabled`
-- Required: No
-- Default: `true`
+- الزامی: خیر
+- پیش‌فرض: `true`
 
-Enables the web dashboard panel, static assets, and web API endpoints. When set to `false`, the web UI and web API routes are completely disabled. Prometheus `/metrics` and `/health` remain operational (unless `METRICS_PORT=0` or empty, which runs in pure headless mode with only Telegram bot and periodic checks).
+پنل داشبورد وب، فایل‌های استاتیک و نقاط پایانی API وب را فعال می‌کند. با تنظیم روی `false`، رابط کاربری وب و مسیرهای API وب به‌طور کامل غیرفعال می‌شوند. نقاط پایانی `/metrics` و `/health` پرومتئوس عملیاتی باقی می‌مانند (مگر اینکه `METRICS_PORT=0` یا خالی باشد که حالت headless خالص اجرا می‌شود — فقط ربات تلگرام و بررسی‌های دوره‌ای).
 
 ### WEB_SHOW_DETAILS
 
@@ -391,91 +391,91 @@ Enables the web dashboard panel, static assets, and web API endpoints. When set 
 ### TELEGRAM_MANAGE_SUBSCRIPTIONS
 
 - CLI: `--telegram-manage-subscriptions`
-- Required: No
-- Default: `true`
+- الزامی: خیر
+- پیش‌فرض: `true`
 
-Enables dynamic subscription management commands (`/subs`, `/addsub`, `/delsub`) from authorized chats.
+دستورهای مدیریتی پویا برای اشتراک‌ها (`/subs`، `/addsub`، `/delsub`) را در چت‌های مجاز فعال می‌کند.
 
 ### TELEGRAM_ALERT_MODE
 
 - CLI: `--telegram-alert-mode`
-- Required: No
-- Default: `clean`
-- Values: `clean`, `live`
+- الزامی: خیر
+- پیش‌فرض: `clean`
+- مقادیر: `clean`، `live`
 
-Alert handling mode: `clean` (auto-deletes outage notifications once proxy recovers) or `live` (edits the outage alert message in-place with downtime timer).
+حالت مدیریت هشدارها: `clean` (اعلان‌های قطعی پس از بازیابی پروکسی به‌طور خودکار حذف می‌شوند) یا `live` (پیام هشدار قطعی به‌صورت درجا ویرایش می‌شود و تایمر زمان از کارافتادگی نمایش داده می‌شود).
 
 ### TELEGRAM_RICH_MODE
 
 - CLI: `--telegram-rich-mode`
-- Required: No
-- Default: `false`
+- الزامی: خیر
+- پیش‌فرض: `false`
 
-Use Telegram Bot API 10.1 rich formatting (table rendering + collapsible details spoilers) for `/diag` reports.
+برای گزارش‌های `/diag` از قالب‌بندی Rich در Bot API تلگرام (رندر جدول + اسپویلرهای جزئیات جمع‌شونده) استفاده می‌کند.
 
 ### ALERT_STORE_PATH
 
 - CLI: `--telegram-alert-store-path`
-- Required: No
-- Default: `alerts.json`
+- الزامی: خیر
+- پیش‌فرض: `alerts.json`
 
-JSON file path for persistent storage of active outage alerts across container restarts (prevents alert spam on restarts).
+مسیر فایل JSON برای ذخیره‌سازی پایدار هشدارهای قطعی فعال در طول ری‌استارت کانتینر (از اسپم هشدار پس از ری‌استارت جلوگیری می‌کند).
 
 ### STATS_STORE_PATH
 
 - CLI: `--telegram-stats-store-path`
-- Required: No
-- Default: `stats.json`
+- الزامی: خیر
+- پیش‌فرض: `stats.json`
 
-JSON file path for persistent storage of outage history, incident logs, and reliability statistics (`/stats`).
+مسیر فایل JSON برای ذخیره‌سازی پایدار تاریخچه قطعی، گزارش حوادث و آمار قابلیت اطمینان (`/stats`).
 
 ### BOT_CONFIG_STORE_PATH
 
 - CLI: `--telegram-config-store-path`
-- Required: No
-- Default: `bot_config.json`
+- الزامی: خیر
+- پیش‌فرض: `bot_config.json`
 
-JSON file path for runtime bot configuration (check interval, quiet hours, disabled nodes list).
+مسیر فایل JSON برای پیکربندی زمان اجرای ربات (فاصله بررسی، ساعات سکوت، فهرست نودهای غیرفعال).
 
 ### TELEGRAM_QUIET_HOURS_ENABLED
 
 - CLI: `--telegram-quiet-hours`
-- Required: No
-- Default: `true`
+- الزامی: خیر
+- پیش‌فرض: `true`
 
-Enables quiet hours schedule (outage notifications sent without sound pings).
+زمان‌بندی ساعات سکوت را فعال می‌کند (اعلان‌های قطعی بدون صدا ارسال می‌شوند).
 
 ### TELEGRAM_QUIET_HOURS_START
 
 - CLI: `--telegram-quiet-hours-start`
-- Required: No
-- Default: `23:00`
+- الزامی: خیر
+- پیش‌فرض: `23:00`
 
-Quiet hours start time in `HH:MM` format.
+زمان شروع ساعات سکوت در قالب `HH:MM`.
 
 ### TELEGRAM_QUIET_HOURS_END
 
 - CLI: `--telegram-quiet-hours-end`
-- Required: No
-- Default: `08:00`
+- الزامی: خیر
+- پیش‌فرض: `08:00`
 
-Quiet hours end time in `HH:MM` format. Triggers the morning summary digest.
+زمان پایان ساعات سکوت در قالب `HH:MM`. خلاصه صبحگاهی را فعال می‌کند.
 
 ### TELEGRAM_DAY_DIGEST_ENABLED
 
 - CLI: `--telegram-day-digest`
-- Required: No
-- Default: `true`
+- الزامی: خیر
+- پیش‌فرض: `true`
 
-Enables periodic daytime status summaries.
+خلاصه‌های وضعیت دوره‌ای در طول روز را فعال می‌کند.
 
 ### TELEGRAM_DAY_DIGEST_INTERVAL_HOURS
 
 - CLI: `--telegram-day-digest-interval`
-- Required: No
-- Default: `6`
+- الزامی: خیر
+- پیش‌فرض: `6`
 
-Interval in hours between daytime status summaries.
+فاصله زمانی به ساعت بین خلاصه‌های وضعیت روزانه.
 
 ### TELEGRAM_RELEASE_ALERTS
 
@@ -498,37 +498,37 @@ Interval in hours between daytime status summaries.
 ### CHECKHOST_BG_ENABLED
 
 - CLI: `--checkhost-bg-enabled`
-- Required: No
-- Default: `true`
+- الزامی: خیر
+- پیش‌فرض: `true`
 
-Enables background periodic reachability auditing for all subscription hosts via Check-Host.net nodes.
+بررسی دوره‌ای در دسترس بودن همه هاست‌های اشتراک از طریق نودهای Check-Host.net را در پس‌زمینه فعال می‌کند.
 
 ### CHECKHOST_INTERVAL_HOURS
 
 - CLI: `--checkhost-interval-hours`
-- Required: No
-- Default: `1`
-- Values: `1`, `2`, `4`, `6`, `12`
+- الزامی: خیر
+- پیش‌فرض: `1`
+- مقادیر: `1`، `2`، `4`، `6`، `12`
 
-Interval in hours between background Check-Host audits.
+فاصله زمانی به ساعت بین بررسی‌های پس‌زمینه Check-Host.
 
 ### CHECKHOST_ALERT_ENABLED
 
 - CLI: `--checkhost-alert-enabled`
-- Required: No
-- Default: `true`
+- الزامی: خیر
+- پیش‌فرض: `true`
 
-Send Telegram alert when a proxy host becomes unreachable from Russian probe nodes (`RUAvailable == false`).
+وقتی یک هاست پروکسی از نودهای بررسی روسی در دسترس نباشد (`RUAvailable == false`)، هشدار تلگرام ارسال می‌کند.
 
 ## Cheburcheck (RF Blocking Probing)
 
 ### CHEBURCHECK_API_KEY
 
 - CLI: `--cheburcheck-api-key`
-- Required: No
-- Default: None
+- الزامی: خیر
+- پیش‌فرض: ندارد
 
-Cheburcheck API token (Bearer) used for `/probe` streams to the RF scanners (`/cheburcheck` command and the «Cheburcheck РФ» bot menu). When empty, per-scanner tokens from the built-in default scanner list are used.
+توکن API Cheburcheck (Bearer) برای استریم‌های `/probe` به اسکنرهای روسی (دستور `/cheburcheck` و منوی «Cheburcheck РФ» ربات). در حالت خالی، توکن‌های اختصاصی هر اسکنر از فهرست پیش‌فرض داخلی اسکنرها استفاده می‌شوند.
 
 ## نودهای راه دور (Remote Nodes)
 
@@ -543,18 +543,18 @@ Cheburcheck API token (Bearer) used for `/probe` streams to the RF scanners (`/c
 ### NODES_STORE_PATH
 
 - CLI: `--nodes-store-path`
-- Required: No
-- Default: `node_subs.json`
+- الزامی: خیر
+- پیش‌فرض: `node_subs.json`
 
-JSON file for storing desired managed subscriptions assigned to remote nodes via `/nodeaddsub` and `/nodedelsub`. Note: dynamically registered nodes via `/nodeadd` are stored alongside this in `nodes.json`.
+فایل JSON برای ذخیره اشتراک‌های مدیریتی تعیین‌شده برای نودهای راه دور از طریق `/nodeaddsub` و `/nodedelsub`. توجه: نودهای ثبت‌شده پویا از طریق `/nodeadd` در کنار این فایل در `nodes.json` ذخیره می‌شوند.
 
 ### MASTER_PUBLIC_URL
 
 - CLI: `--master-public-url`
-- Required: No
-- Default: ""
+- الزامی: خیر
+- پیش‌فرض: ""
 
-Public URL of the master report endpoint displayed in Telegram bot `/nodeadd` setup instructions and generated Docker commands. If empty, the master automatically detects its public/host IP address.
+URL عمومی نقطه پایانی گزارش سرور اصلی که در دستورالعمل‌های راه‌اندازی `/nodeadd` ربات تلگرام و دستورهای Docker تولیدشده نمایش داده می‌شود. در حالت خالی، سرور اصلی به‌طور خودکار IP عمومی/هاست خود را تشخیص می‌دهد.
 
 ### MASTER_STALE_TIMEOUT_SEC
 
@@ -583,10 +583,10 @@ Public URL of the master report endpoint displayed in Telegram bot `/nodeadd` se
 ### ASN_DB_URL
 
 - CLI: `--asn-db-url`
-- Required: No
-- Default: `https://download.db-ip.com/free/dbip-asn-lite-2026-08.mmdb.gz`
+- الزامی: خیر
+- پیش‌فرض: `https://download.db-ip.com/free/dbip-asn-lite-2026-08.mmdb.gz`
 
-URL for automatic download of Autonomous System Numbers (ASN) mmdb database in db-ip asn-lite format (gzipped).
+URL دانلود خودکار پایگاه‌داده mmdb شماره‌های سیستم خودمختار (ASN) در قالب db-ip asn-lite (فشرده با gzip).
 
 ## پروکسی خروجی (Outbound Proxy)
 
