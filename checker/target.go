@@ -566,6 +566,18 @@ func alignTargetErrorsWithNodeHealth(health NodeHealth, proto string, targets []
 
 // RunDiagnostics executes concurrent tests against all given targets for each proxy.
 func (pc *ProxyChecker) RunDiagnostics(targets []string) []ProxyDiagReport {
+	// Singleflight (wave Q-J): user refresh taps arrive as concurrent bot
+	// goroutines; without this guard N taps launch N full sweeps (SOCKS probes
+	// + Check-Host polls per proxy). A tap landing mid-sweep is skipped with a
+	// nil result — callers already treat nil as "no reports" (telegram
+	// diag_cache serves only non-empty caches; the node report builder ranges
+	// over the slice).
+	if !pc.diagRunning.CompareAndSwap(false, true) {
+		logger.Warn("Diagnostics refresh skipped: a sweep is already running")
+		return nil
+	}
+	defer pc.diagRunning.Store(false)
+
 	pc.mu.RLock()
 	proxies := make([]*models.ProxyConfig, len(pc.proxies))
 	copy(proxies, pc.proxies)
@@ -613,6 +625,23 @@ func (pc *ProxyChecker) RunDiagnostics(targets []string) []ProxyDiagReport {
 		wg.Add(1)
 		go func(idx int, proxy *models.ProxyConfig) {
 			defer wg.Done()
+			// Panic guard (wave Q-J): an unrecovered panic in this goroutine
+			// would take down the whole process from a user-triggered
+			// diagnostic. Degrade to a per-index failed report instead.
+			defer func() {
+				if r := recover(); r != nil {
+					logger.Error("Diagnostics panic for proxy %q (idx %d): %v", proxy.Name, idx, r)
+					results[idx] = ProxyDiagReport{
+						ProxyName: proxy.Name,
+						Protocol:  proxy.Protocol,
+						Server:    proxy.Server,
+						Port:      proxy.Port,
+						StableID:  proxy.StableID,
+						Status:    "error",
+						Verdict:   "Внутренняя ошибка диагностики",
+					}
+				}
+			}()
 			if sem != nil {
 				sem <- struct{}{}
 				defer func() { <-sem }()
@@ -672,6 +701,11 @@ func (pc *ProxyChecker) RunDiagnostics(targets []string) []ProxyDiagReport {
 			nodeWg.Add(1)
 			go func() {
 				defer nodeWg.Done()
+				defer func() {
+					if r := recover(); r != nil {
+						logger.Error("Node health probe panic for %q: %v", proxy.Server, r)
+					}
+				}()
 				health = ProbeNodeHealth(proxy.Server, proxy.Port, proxy.Protocol, proxy.Security, proxy.SNI, proxy.AllowInsecure)
 			}()
 
@@ -681,6 +715,12 @@ func (pc *ProxyChecker) RunDiagnostics(targets []string) []ProxyDiagReport {
 				innerWg.Add(1)
 				go func(resIdx int, tURL string) {
 					defer innerWg.Done()
+					defer func() {
+						if r := recover(); r != nil {
+							logger.Error("Target check panic for %q: %v", tURL, r)
+							targetResults[resIdx] = TargetDiagResult{URL: tURL, Success: false, Error: "внутренняя ошибка проверки"}
+						}
+					}()
 					targetResults[resIdx] = CheckSingleTarget(client, tURL)
 				}(tIdx, targetURL)
 			}

@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"time"
+
+	"xray-checker/redact"
 )
 
 // reportTimeout bounds a single push attempt; the next check cycle retries.
@@ -54,14 +56,14 @@ func (r *Reporter) Send(p ReportPayload) (*IngestResponse, error) {
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.url, bytes.NewReader(body))
 	if err != nil {
-		return nil, fmt.Errorf("building report request: %w", err)
+		return nil, fmt.Errorf("building report request: %w", redact.RedactURLError(err))
 	}
 	req.Header.Set("Authorization", "Bearer "+r.token)
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := r.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("posting report: %w", err)
+		return nil, fmt.Errorf("posting report: %w", redact.RedactURLError(err))
 	}
 	defer resp.Body.Close()
 

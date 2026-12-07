@@ -190,6 +190,25 @@ func (p *Parser) parseViaLibXray(cleanedData []byte, originalData map[string]*or
 	return p.extractOutbounds(response.Data, originalData)
 }
 
+// redactShareLine scrubs a broken share-link line for logging (wave Q-F):
+// enough stays for diagnostics (scheme, host, fragment tag), credentials do
+// not. RedactURL covers parseable URLs (userinfo/query/fragment); when the
+// authority carries no '@' the credential (uuid/password, or the whole
+// vmess:// base64 blob) sits in the bare-host position — e.g. a truncated
+// "vless://<uuid>" — so the authority is redacted there instead.
+func redactShareLine(line string) string {
+	if idx := strings.Index(line, "://"); idx >= 0 {
+		rest := line[idx+3:]
+		if strings.IndexByte(rest, '@') < 0 {
+			if end := strings.IndexAny(rest, "/?#"); end >= 0 {
+				return line[:idx+3] + "<redacted>" + rest[end:]
+			}
+			return line[:idx+3] + "<redacted>"
+		}
+	}
+	return RedactURL(line)
+}
+
 // parseLineByLine parses each config line individually, skipping broken ones.
 func (p *Parser) parseLineByLine(cleanedData []byte, originalData map[string]*originalLinkData) []*models.ProxyConfig {
 	lines := strings.Split(string(cleanedData), "\n")
@@ -207,20 +226,20 @@ func (p *Parser) parseLineByLine(cleanedData []byte, originalData map[string]*or
 
 		resultBytes, err := base64.StdEncoding.DecodeString(resultBase64)
 		if err != nil {
-			logger.Warn("Skipping invalid config line (decode error): %.50s...", line)
+			logger.Warn("Skipping invalid config line (decode error): %.50s...", redactShareLine(line))
 			skippedCount++
 			continue
 		}
 
 		var response libXrayResponse
 		if err := json.Unmarshal(resultBytes, &response); err != nil {
-			logger.Warn("Skipping invalid config line (parse error): %.50s...", line)
+			logger.Warn("Skipping invalid config line (parse error): %.50s...", redactShareLine(line))
 			skippedCount++
 			continue
 		}
 
 		if !response.Success {
-			logger.Warn("Skipping invalid config line (libXray error): %.50s...", line)
+			logger.Warn("Skipping invalid config line (libXray error): %.50s...", redactShareLine(line))
 			skippedCount++
 			continue
 		}

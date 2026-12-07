@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"xray-checker/logger"
@@ -43,6 +44,10 @@ type ProxyChecker struct {
 	// into one request. It is never held while pc.mu is held: the fetch runs
 	// outside pc.mu so a slow IP service can't stall snapshot readers.
 	ipFetchMu sync.Mutex
+	// diagRunning guards RunDiagnostics against concurrent sweeps (wave Q-J):
+	// a refresh tap landing mid-sweep is skipped instead of launching a second
+	// full sweep. Skip-and-release shape follows telegram's checkHostRunning.
+	diagRunning atomic.Bool
 }
 
 // hostIPCacheTTL bounds how long the checker's own public IP is trusted. The

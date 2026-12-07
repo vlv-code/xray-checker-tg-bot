@@ -84,7 +84,7 @@ func (at *AlertTracker) saveLocked() error {
 		return err
 	}
 	tmp := at.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0644); err != nil {
+	if err := writeFileSynced(tmp, data, 0644); err != nil {
 		return err
 	}
 	return os.Rename(tmp, at.path)

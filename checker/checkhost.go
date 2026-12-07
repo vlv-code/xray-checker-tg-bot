@@ -257,6 +257,25 @@ type checkInitResponse struct {
 	Error         string                 `json:"error"`
 }
 
+// isSafeRequestID reports whether id may be embedded in a check-host poll URL
+// path. Real request ids are alphanumeric tokens; anything outside
+// [A-Za-z0-9_-] (traversal, query/fragment injection, whitespace, control
+// characters) is rejected — wave Q-K.
+func isSafeRequestID(id string) bool {
+	if id == "" {
+		return false
+	}
+	for i := 0; i < len(id); i++ {
+		c := id[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '-', c == '_':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // CheckTCP runs a TCP connection check on host (host:port) using specified nodes
 func (c *CheckHostClient) CheckTCP(ctx context.Context, host string, nodes []string) (*CheckHostSummary, error) {
 	return c.checkInternal(ctx, "check-tcp", host, nodes)
@@ -311,6 +330,13 @@ func (c *CheckHostClient) checkInternal(ctx context.Context, checkType, host str
 	}
 	if initResp.Ok != 1 || initResp.RequestID == "" {
 		return nil, fmt.Errorf("check-host failed: %s", initResp.Error)
+	}
+	// Wave Q-K: RequestID is upstream-controlled and lands in the poll URL
+	// path below (and in CheckHostSummary). A malformed id (path traversal,
+	// query injection, control characters) would steer those requests; fail
+	// closed unless it matches the charset check-host.net actually emits.
+	if !isSafeRequestID(initResp.RequestID) {
+		return nil, fmt.Errorf("check-host init returned an unsafe request id (len %d)", len(initResp.RequestID))
 	}
 
 	// Node metadata from initResp.Nodes: map[nodeID] -> [country, countryName, city, ip, asn]

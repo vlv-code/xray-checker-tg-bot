@@ -84,7 +84,7 @@ func (g *ConfigGenerator) GenerateValidatedConfig(proxies []*models.ProxyConfig,
 
 		buildErr := validateConfigBuild(configBytes)
 		if buildErr == nil {
-			if err := os.WriteFile(filename, configBytes, 0600); err != nil {
+			if err := writeFileAtomic(filename, configBytes); err != nil {
 				return current, fmt.Errorf("error saving config: %v", err)
 			}
 			if len(current) != len(proxies) {
@@ -108,7 +108,7 @@ func (g *ConfigGenerator) GenerateValidatedConfig(proxies []*models.ProxyConfig,
 			// Failure can't be attributed to a single proxy — keep the config so the
 			// error surfaces at startup instead of silently dropping everything.
 			logger.Error("Xray config build failed and no offending proxy could be identified; keeping config as-is: %v", buildErr)
-			if werr := os.WriteFile(filename, configBytes, 0600); werr != nil {
+			if werr := writeFileAtomic(filename, configBytes); werr != nil {
 				return current, werr
 			}
 			return current, nil
@@ -119,6 +119,31 @@ func (g *ConfigGenerator) GenerateValidatedConfig(proxies []*models.ProxyConfig,
 			bad.Name, bad.Protocol, bad.Server, bad.Port, shortBuildReason(buildErr))
 		current = append(current[:idx:idx], current[idx+1:]...)
 	}
+}
+
+// writeFileAtomic writes data to path via tmp + write + fsync + rename (the
+// nodes_store.persistLocked pattern, wave Q-G): readers never observe a
+// partially written config, and a failure before the rename leaves the
+// previous file intact instead of a truncated one. The config carries proxy
+// uuids/passwords, hence 0600.
+func writeFileAtomic(path string, data []byte) error {
+	tmp := path + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 func (g *ConfigGenerator) generateInbounds(proxies []*models.ProxyConfig, startPort int) []map[string]interface{} {

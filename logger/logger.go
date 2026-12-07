@@ -106,6 +106,21 @@ func Fatal(format string, v ...any) {
 	log.Fatalf("[FATAL] "+format, v...)
 }
 
+// SetOutputForTest redirects the standard and error loggers to w and returns
+// a restore function. Test-only seam (wave Q-F: log-scrub assertions such as
+// "the uuid never reaches the skip-warn"); never call it from production
+// code. Not parallel-safe: the swap is package-global, so tests using it
+// must not run alongside log-emitting tests (t.Parallel).
+func SetOutputForTest(w io.Writer) func() {
+	oldStd, oldErr := stdLogger.Writer(), errorLogger.Writer()
+	stdLogger.SetOutput(w)
+	errorLogger.SetOutput(w)
+	return func() {
+		stdLogger.SetOutput(oldStd)
+		errorLogger.SetOutput(oldErr)
+	}
+}
+
 func Startup(format string, v ...any) {
 	fmt.Printf(format+"\n", v...)
 }

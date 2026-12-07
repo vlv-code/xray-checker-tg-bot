@@ -466,7 +466,7 @@ func (ss *StatsStore) saveLocked() error {
 	}
 
 	tmp := ss.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0644); err != nil {
+	if err := writeFileSynced(tmp, data, 0644); err != nil {
 		return err
 	}
 	if err := os.Rename(tmp, ss.path); err != nil {
