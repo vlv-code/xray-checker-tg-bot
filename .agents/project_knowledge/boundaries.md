@@ -24,13 +24,15 @@ Areas requiring elevated caution and mandatory local test and linter execution (
 - Existing regression test suite (`**/*_test.go` and root-level `*_test.go` — `node_manager_test.go`, `resilient_startup_test.go`, `telegram_subscriptions_test.go`, `xray_retry_test.go` — except security/contract tests listed in Red). **Test emasculation protection invariant:** It is forbidden to weaken assertions, comment out checks, or adjust golden data to match broken code. A test failure indicates a bug in implementation, not a need to rewrite the test. Modifying existing checks is permitted only when user requirements change explicitly.
 - `.gitignore`, `.gitattributes` — VCS policy files (changes affect what is committed; review required).
 - `main.go`, `node_manager.go`, `telegram_subscriptions.go` — composition root and wiring (high coupling; any signature change ripples through all subsystems).
+- `app/**`, `shims.go` — composition root package (wave N-3b split of the former main.go wiring: Build/Run, schedulers, checker/nodes/telegram/server assembly) and root test-seam shims (high coupling; LIFO shutdown chain contract; root behavioral pins construct adapter types directly).
 - `telegram/**` (except security parts below) — bot logic, menus, views, formatting. Telegram platform constraints apply: `callback_data` 64-byte limit, HTML parse mode correctness (a parse error breaks message delivery), msg-seq race protection.
 - `checker/**`, `subscription/**` (except Red entries below) — check pipeline, parsing, reconciliation logic.
 - `xray/**` — Xray config generation and runner (libxray API coupling).
 - `nodes/**` (except Red entries below) — registry, auditor, reporter, node settings inheritance logic.
 - `config/**` — CLI/env parsing (kong); every new flag must be documented in `.env.example` and both READMEs.
 - `web/**` (except Red entries below) — dashboard handlers and templates.
-- `metrics/**`, `models/**`, `asn/**`, `logger/**` — support packages.
+- `metrics/**`, `models/**`, `asn/**`, `logger/**`, `authlimit/**` — support packages (`authlimit` = shared per-IP auth brute-force limiter, wave Q-C extraction from web/handlers.go).
+- `redact/**` — support package (`redact` = shared URL/err secret scrubbing, wave Q-H extraction from subscription/fetcher.go; consumed by subscription and nodes — nodes cannot import subscription: subscription→config→nodes would close a cycle).
 - `go.mod`, `go.sum` — project dependencies (`go mod tidy` + full test run required).
 - `.golangci.yml`, `Makefile` — build, linting, and quality automation configurations.
 - `scripts/**` (except `scripts/check_boundaries.py`) — automation scripts (`xray-checker-node.service` etc.).
@@ -58,7 +60,7 @@ User-confirmed critical areas (2026-11-16 interview): **state persistence, SSRF 
 
 ### Infrastructure and external contracts (template defaults, kept conservative):
 - `Dockerfile`, `entrypoint.sh`, `docker-compose.example.yml`, `docker-compose.node.yml`, `.dockerignore`, `.goreleaser.yaml` — containerization and deployment infrastructure (privilege-drop scheme).
-- `.github/workflows/**` (`test.yml`, `build-publish.yml`, `docker-ghcr.yml`, `release.yaml`, `dockerhub-description.yml`) — CI/CD pipelines.
+- `.github/workflows/**` (`test.yml`, `fuzz.yml`, `lint.yml`, `release.yaml`, `docker-ghcr.yml`) — CI/CD pipelines (build-publish.yml and dockerhub-description.yml retired in 73f89a0; fuzz/lint added in wave N).
 - `web/openapi.yaml` — public web API contract.
 - `geo/*.dat` — generated binary GeoIP/geosite databases (never edit by hand).
 - `scripts/check_boundaries.py` — core security and boundary gate enforcement script.
@@ -78,6 +80,9 @@ Any directory or file path not explicitly listed in Green, Yellow, or Red zones 
 | `checker/`, `subscription/`, `xray/`, `config/`, `web/` | Yellow | core logic (security parts → Red, see above) |
 | `nodes/` | Yellow | registry/auditor/reporter (stores → Red) |
 | `telegram/` | Yellow | bot subsystem (allowlist enforcement → Red) |
+| `app/`, root `shims.go` | Yellow | composition root package + root test-seam shims (wave N-3b split of main.go wiring) |
+| `authlimit/` | Yellow | shared per-IP auth brute-force limiter (wave Q-C extraction from web/handlers.go; reused by web basic-auth + node ingest) |
+| `redact/` | Yellow | shared URL/err secret redaction (wave Q-H extraction from subscription/fetcher.go; consumed by subscription + nodes) |
 | `docs/` | Green content / Yellow build config | documentation site |
 | `geo/` | Red (`*.dat` binaries) | generated GeoIP databases |
 | `scripts/` | Yellow (`check_boundaries.py` → Red) | automation + meta-project runtime |

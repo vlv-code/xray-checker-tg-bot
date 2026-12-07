@@ -188,7 +188,7 @@ Command `/checkhost <host[:port]>` or the `[ 📡 Check-Host ]` button in `/menu
 🇪🇺 Europe:
   • Nuremberg (DE): ✅ 18 ms
   • Amsterdam (NL): ✅ 22 ms
-  • Helsinki (FI): ✅ 26 ms
+  • Stockholm (SE): ✅ 26 ms
 
 🇺🇸 Americas:
   • Los Angeles (US): ✅ 115 ms

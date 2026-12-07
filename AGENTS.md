@@ -16,8 +16,8 @@
   *(Any decisions contradicting these principles are prohibited)*
 
 ## 2. Repository Meta-Map
-- Core Code: `main.go` (composition root), `node_manager.go`, packages `checker/`, `subscription/`, `telegram/`, `nodes/`, `xray/`, `config/`, `web/`, `metrics/`, `models/`, `asn/`, `logger/`
-- Entry Points: `main.go` (master mode), `main.go --report.url` (node mode), `entrypoint.sh` (container)
+- Core Code: `app/` (composition root, 7 files since N-3b), `main.go` (bootstrap), `node_manager.go`, `shims.go`, packages `checker/`, `subscription/`, `telegram/`, `nodes/`, `xray/`, `config/`, `web/`, `metrics/`, `models/`, `asn/`, `logger/`, `authlimit/`, `redact/`
+- Entry Points: `main.go` (master mode), `main.go --report-url` (node mode), `entrypoint.sh` (container)
 - Configuration: `config/config.go` (kong CLI+env), `.env.example` (annotated reference), `docker-compose.example.yml`, `docker-compose.node.yml`
 - Tests: co-located `*_test.go` per package (CI gate: `.github/workflows/test.yml` — `go vet` + `go test -race ./...`)
 - State (runtime): JSON stores under `/app/data` (subscriptions.json, proxy_cache.json, node/stats/alert stores)

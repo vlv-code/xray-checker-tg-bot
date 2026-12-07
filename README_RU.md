@@ -183,7 +183,7 @@
 🇪🇺 Европа:
   • Nuremberg (DE): ✅ 18 ms
   • Amsterdam (NL): ✅ 22 ms
-  • Helsinki (FI): ✅ 26 ms
+  • Stockholm (SE): ✅ 26 ms
 
 🇺🇸 Америка:
   • Los Angeles (US): ✅ 115 ms
