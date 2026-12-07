@@ -83,24 +83,28 @@ func (s *CheckHostSummary) WorldStats() (total int, success int, avgLatency time
 }
 
 var (
-	// DefaultFastRUNodes are the Russian nodes used for quick diagnostics
-	DefaultFastRUNodes = []string{"ru2.node.check-host.net", "ru3.node.check-host.net"}
+	// DefaultFastRUNodes are the Russian nodes used for quick diagnostics.
+	// Pinned to the live fleet (https://check-host.net/nodes/hosts, verified
+	// 2026-11-27): ru2 was retired upstream, ru1 is its replacement.
+	DefaultFastRUNodes = []string{"ru1.node.check-host.net", "ru3.node.check-host.net"}
 
-	// DefaultFastWorldNodes are the representative global nodes
+	// DefaultFastWorldNodes are the representative global nodes. fi1 (Finland)
+	// was retired upstream 2026-11-27; se1 keeps a Nordic vantage.
 	DefaultFastWorldNodes = []string{
 		"de1.node.check-host.net",
 		"nl1.node.check-host.net",
-		"fi1.node.check-host.net",
+		"se1.node.check-host.net",
 		"pl2.node.check-host.net",
 		"us1.node.check-host.net",
 	}
 
-	// DefaultWorldwideNodes are selected for full multi-region audits
+	// DefaultWorldwideNodes are selected for full multi-region audits.
+	// Same live-fleet pin as above: ru2→ru1, fi1→se1.
 	DefaultWorldwideNodes = []string{
 		// Russia
-		"ru2.node.check-host.net", "ru3.node.check-host.net",
+		"ru1.node.check-host.net", "ru3.node.check-host.net",
 		// Europe
-		"de1.node.check-host.net", "nl1.node.check-host.net", "fi1.node.check-host.net",
+		"de1.node.check-host.net", "nl1.node.check-host.net", "se1.node.check-host.net",
 		"pl2.node.check-host.net", "uk1.node.check-host.net", "fr2.node.check-host.net",
 		"ch1.node.check-host.net", "es1.node.check-host.net",
 		// Americas
@@ -110,6 +114,65 @@ var (
 		"kz1.node.check-host.net", "tr1.node.check-host.net",
 	}
 )
+
+// droppedNodeWarnTTL is the re-warn window for dropped-node WARNs (wave
+// Q-E): within the window a repeated dropped node stays silent; after it,
+// one WARN per window per process.
+const droppedNodeWarnTTL = 60 * time.Minute
+
+// droppedNodeWarns dedups the "check-host dropped requested node" WARN:
+// clients here are frequently constructed per audit, so a per-client set
+// would reset every cycle and re-spam the log (the wave-P1 fleet rot
+// produced two WARNs per host per audit on every instance). The dedup
+// carries a TTL (wave Q-E): the anti-spam intent is preserved — at most one
+// WARN per dropped node per window instead of per cycle — while a
+// TRANSIENT drop (429 / partial accept) re-warns after the window instead
+// of being swallowed for the whole process lifetime.
+var droppedNodeWarns = newOnceSet(droppedNodeWarnTTL, nil)
+
+// onceSet is a tiny concurrency-safe dedup set: add reports whether the key
+// is NEW (exactly one concurrent caller wins). With ttl <= 0 a key is new
+// exactly once per process lifetime (P1-WIP semantics — the zero value keeps
+// that behavior, so the original TestOnceSet_* pins run unmodified); with
+// ttl > 0 the entry expires and re-arms after the window (Q-E). now injects
+// the clock for deterministic TTL tests (nil = time.Now).
+type onceSet struct {
+	m   sync.Map
+	ttl time.Duration
+	now func() time.Time
+}
+
+func newOnceSet(ttl time.Duration, now func() time.Time) *onceSet {
+	return &onceSet{ttl: ttl, now: now}
+}
+
+func (s *onceSet) currentTime() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+	return time.Now()
+}
+
+func (s *onceSet) add(key string) bool {
+	if s.ttl <= 0 {
+		_, loaded := s.m.LoadOrStore(key, struct{}{})
+		return !loaded
+	}
+	now := s.currentTime()
+	expiry := now.Add(s.ttl)
+	v, loaded := s.m.LoadOrStore(key, expiry)
+	if !loaded {
+		return true // first sight: warn
+	}
+	exp, ok := v.(time.Time)
+	if !ok || now.Before(exp) {
+		return false // inside the window: silence
+	}
+	// Expired entry: re-arm it. Exactly one concurrent caller wins the CAS
+	// (same previous expiry value), so a post-expiry thundering herd emits a
+	// single re-warn, never a burst.
+	return s.m.CompareAndSwap(key, v, expiry)
+}
 
 // rateLimiter implements a token bucket rate limiter.
 type rateLimiter struct {
@@ -277,10 +340,13 @@ func (c *CheckHostClient) checkInternal(ctx context.Context, checkType, host str
 
 	// check-host.net silently drops unknown/retired requested nodes: their IDs
 	// never appear in the accepted node list nor in check-result. Warn once per
-	// dropped node; the completion loop below tracks accepted nodes only.
+	// dropped node per process (see droppedNodeWarns); the completion loop below
+	// tracks accepted nodes only.
 	for _, nID := range nodes {
 		if _, accepted := nodeMeta[nID]; !accepted {
-			logger.Warn("check-host dropped requested node %s (host %s): not in accepted node list", nID, host)
+			if droppedNodeWarns.add(nID) {
+				logger.Warn("check-host dropped requested node %s (host %s): not in accepted node list", nID, host)
+			}
 		}
 	}
 

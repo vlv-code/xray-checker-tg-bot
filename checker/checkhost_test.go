@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -480,5 +482,184 @@ func TestFormatCheckHostReport_KindLabels(t *testing.T) {
 		if strings.Contains(report, other) {
 			t.Errorf("kind %q: unexpected %s label, got: %s", c.kind, other, report)
 		}
+	}
+}
+
+// --- Wave P1: check-host fleet pins + dropped-node WARN dedup ---
+
+// TestDefaultNodeFleets_MatchLiveFleet pins the default check-host fleets to
+// nodes verified live against https://check-host.net/nodes/hosts (2026-11-27).
+// check-host silently drops retired IDs from every request: each stale constant
+// costs a lost probe vantage plus one WARN per host per audit (the ru2/fi1 rot
+// discovered 2026-11-27 from m31a/master logs). If this test fails after a
+// fleet rotation, re-verify the live list and update the constants
+// deliberately — do not delete the pin.
+func TestDefaultNodeFleets_MatchLiveFleet(t *testing.T) {
+	fastRU := map[string]bool{}
+	for _, n := range DefaultFastRUNodes {
+		fastRU[n] = true
+	}
+	if len(DefaultFastRUNodes) != 2 || !fastRU["ru1.node.check-host.net"] || !fastRU["ru3.node.check-host.net"] {
+		t.Errorf("DefaultFastRUNodes = %v, want exactly [ru1, ru3] per live fleet 2026-11-27", DefaultFastRUNodes)
+	}
+
+	fastWorld := map[string]bool{}
+	for _, n := range DefaultFastWorldNodes {
+		fastWorld[n] = true
+	}
+	if !fastWorld["se1.node.check-host.net"] {
+		t.Errorf("DefaultFastWorldNodes missing se1.node.check-host.net (Nordic replacement for retired fi1); got %v", DefaultFastWorldNodes)
+	}
+
+	all := map[string]bool{}
+	for _, list := range [][]string{DefaultFastRUNodes, DefaultFastWorldNodes, DefaultWorldwideNodes} {
+		for _, n := range list {
+			all[n] = true
+		}
+	}
+	for _, retired := range []string{"ru2.node.check-host.net", "fi1.node.check-host.net"} {
+		if all[retired] {
+			t.Errorf("retired node %q still present in default fleets (check-host live fleet 2026-11-27)", retired)
+		}
+	}
+	for _, prefix := range []string{
+		"de1", "nl1", "pl2", "us1", "uk1", "fr2", "ch1", "es1",
+		"us5", "ca1", "br1", "jp1", "sg1", "hk1", "kz1", "tr1",
+		"ru1", "ru3", "se1",
+	} {
+		id := prefix + ".node.check-host.net"
+		if !all[id] {
+			t.Errorf("live node %q expected in default fleets but missing", id)
+		}
+	}
+}
+
+// onceSet must survive concurrent adds with exactly one winner (CI runs
+// -race, and the audit path logs from concurrent goroutines).
+func TestOnceSet_ConcurrentAddsExactlyOneWinner(t *testing.T) {
+	var s onceSet
+	var wg sync.WaitGroup
+	var winners int32
+	const workers = 16
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if s.add("shared") {
+				atomic.AddInt32(&winners, 1)
+			}
+		}()
+	}
+	wg.Wait()
+	if got := atomic.LoadInt32(&winners); got != 1 {
+		t.Fatalf("exactly one concurrent add must win, got %d", got)
+	}
+	if s.add("shared") {
+		t.Fatal("post-race add of same key must report seen")
+	}
+}
+
+func TestOnceSet_KeyScoping(t *testing.T) {
+	var s onceSet
+	if !s.add("a") {
+		t.Fatal("first add of a key must report new")
+	}
+	if s.add("a") {
+		t.Fatal("second add of the same key must report seen")
+	}
+	if !s.add("b") {
+		t.Fatal("a distinct key must report new")
+	}
+}
+
+// --- Wave Q-E: TTL-dedup for dropped-node WARNs (extends P1-WIP onceSet) ---
+
+// fakeClock is a deterministic, race-safe clock for TTL tests (CI runs
+// -race): Advance mutates under the mutex, Now reads under it.
+type fakeClock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func newFakeClock(start time.Time) *fakeClock { return &fakeClock{t: start} }
+
+func (c *fakeClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.t
+}
+
+func (c *fakeClock) Advance(d time.Duration) {
+	c.mu.Lock()
+	c.t = c.t.Add(d)
+	c.mu.Unlock()
+}
+
+// TestOnceSet_TTL_ReWarnAfterExpiry is the Q-E pin: within the TTL window a
+// repeated key stays SILENT (anti-spam intent preserved — retired nodes do
+// not warn every cycle), but a TRANSIENT drop re-warns after the window
+// instead of being swallowed for the process lifetime.
+func TestOnceSet_TTL_ReWarnAfterExpiry(t *testing.T) {
+	base := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	clock := newFakeClock(base)
+	s := newOnceSet(time.Hour, clock.Now)
+
+	if !s.add("ru2.node.check-host.net") {
+		t.Fatal("first sighting must warn")
+	}
+	clock.Advance(30 * time.Minute)
+	if s.add("ru2.node.check-host.net") {
+		t.Fatal("repeat within the TTL window must stay silent")
+	}
+	clock.Advance(31 * time.Minute) // total 61min > 1h TTL
+	if !s.add("ru2.node.check-host.net") {
+		t.Fatal("after TTL expiry a transient drop must re-warn")
+	}
+	clock.Advance(time.Minute)
+	if s.add("ru2.node.check-host.net") {
+		t.Fatal("re-armed window must silence again")
+	}
+}
+
+// TestOnceSet_TTL_ConcurrentReArmSingleWinner: after expiry, N concurrent
+// callers of add for the same key produce exactly ONE re-warn (CAS re-arm),
+// never a thundering herd.
+func TestOnceSet_TTL_ConcurrentReArmSingleWinner(t *testing.T) {
+	base := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	clock := newFakeClock(base)
+	s := newOnceSet(time.Hour, clock.Now)
+	if !s.add("node-x") {
+		t.Fatal("seed add must warn")
+	}
+	clock.Advance(2 * time.Hour) // expire the entry
+
+	var wg sync.WaitGroup
+	var winners int32
+	const goroutines = 16
+	for i := 0; i < goroutines; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if s.add("node-x") {
+				atomic.AddInt32(&winners, 1)
+			}
+		}()
+	}
+	wg.Wait()
+	if got := atomic.LoadInt32(&winners); got != 1 {
+		t.Fatalf("exactly one concurrent re-arm must win, got %d", got)
+	}
+}
+
+// TestDroppedNodeWarns_HasTTL pins the production configuration: the
+// process-global dropped-node dedup MUST carry the Q-E TTL (a regression to
+// ttl<=0 would swallow transient drops forever — the exact P1-era defect
+// Q-E fixes).
+func TestDroppedNodeWarns_HasTTL(t *testing.T) {
+	if droppedNodeWarns.ttl <= 0 {
+		t.Fatalf("droppedNodeWarns.ttl = %v, want > 0 (Q-E TTL dedup)", droppedNodeWarns.ttl)
+	}
+	if droppedNodeWarns.ttl != droppedNodeWarnTTL {
+		t.Errorf("droppedNodeWarns.ttl = %v, want the droppedNodeWarnTTL constant %v", droppedNodeWarns.ttl, droppedNodeWarnTTL)
 	}
 }

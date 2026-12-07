@@ -511,6 +511,19 @@ func (pc *ProxyChecker) checkByIP(client *http.Client, ipCheckURL string) checkO
 	pc.mu.RLock()
 	currentHostIP := pc.currentIP
 	pc.mu.RUnlock()
+	if currentHostIP == "" {
+		// Lazy singleflight (wave Q-D): a first-cycle fan-out can reach here
+		// before the startup IP resolution finished (CheckAllProxies' guard
+		// only covers its own call path), or a runtime checkMethod switch can
+		// land mid-cycle with an unresolved cache. Resolve the host IP on
+		// demand — GetCurrentIP collapses concurrent misses through
+		// ipFetchMu and serves the hostIPCacheTTL cache afterwards — instead
+		// of emitting meaningless "host IP unknown" verdicts. A real outage
+		// (fetch still failing) keeps the unknown-IP verdict below.
+		if ip, err := pc.GetCurrentIP(); err == nil {
+			currentHostIP = ip
+		}
+	}
 
 	logMessage := fmt.Sprintf("Source IP: %s | Proxy IP: %s", currentHostIP, proxyIP)
 	success := currentHostIP != "" && proxyIP != currentHostIP

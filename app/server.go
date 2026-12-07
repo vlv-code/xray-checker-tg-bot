@@ -75,6 +75,22 @@ func (a *App) buildServeMux() (*web.PrefixServeMux, error) {
 			)(protectedHandler)
 			mux.Handle("/", middlewareHandler)
 		} else {
+			// Q-A startup spark (behavior UNCHANGED — defaults are not
+			// flipped): the dashboard + API + /metrics are mounted without
+			// auth on every interface. Warn the operator once so the
+			// unauthenticated default combo is visible in the log. The port
+			// guard skips the warning in headless mode (METRICS_PORT empty/0
+			// means nothing listens, even though buildServeMux still runs).
+			if config.CLIConfig.Metrics.Port != "" && config.CLIConfig.Metrics.Port != "0" &&
+				config.WarnUnauthenticatedExposure(
+					config.CLIConfig.Web.Enabled,
+					config.CLIConfig.Web.Public,
+					config.CLIConfig.Metrics.Protected,
+					config.CLIConfig.Metrics.Host,
+				) {
+				logger.Warn("Web dashboard and API are exposed WITHOUT authentication on %s:%s — anyone reachable on the network can read proxy host:port via /metrics. Set METRICS_PROTECTED=true (+ METRICS_PASSWORD) or bind METRICS_HOST=127.0.0.1 behind a reverse proxy to restrict access",
+					config.CLIConfig.Metrics.Host, config.CLIConfig.Metrics.Port)
+			}
 			protectedHandler.Handle("/", web.IndexHandler(a.version, a.proxyChecker))
 			mux.Handle("/", protectedHandler)
 		}

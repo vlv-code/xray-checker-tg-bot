@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -149,6 +150,10 @@ func (a *App) initTelegram() {
 				bot.SetCheburcheckClient(a.cheburClient)
 				bot.SetIntervalHandler(a.rescheduleChecks)
 				bot.SetVersion(a.version)
+				// Q-B spark (behavior UNCHANGED — the fail-open default is
+				// untouched by design): make the empty-admin-list state
+				// visible once in the log at the wired bot start.
+				warnEmptyAdminList(config.CLIConfig.Telegram.AdminUserIDs)
 				bot.SetAdminUserIDs(config.CLIConfig.Telegram.AdminUserIDs)
 				if config.CLIConfig.Telegram.RichMode {
 					bot.SetRichMode(true)
@@ -242,4 +247,30 @@ func StartTelegramBotWithRetry(
 			}
 		}
 	})
+}
+
+// emptyAdminWarnOnce gates the Q-B spark so the WARN fires at most once per
+// process even when the bot init closure is retried by the background
+// reconnect loop.
+var emptyAdminWarnOnce sync.Once
+
+// warnEmptyAdminList fires the ONE-TIME Q-B startup WARN when the admin list
+// is empty. telegram.Bot.isAuthorizedMutating fails open in that state (every
+// member of an allowed chat can run mutating commands) — the behavior is
+// deliberately UNCHANGED (defaults and fail-open semantics are user-decision
+// territory, not wave scope); this spark only makes the state visible in the
+// log at the wired bot start.
+//
+// It returns whether THIS call fired the warn — the test seam pinning
+// fact-and-once (app/telegram_warn_test.go).
+func warnEmptyAdminList(ids []int64) bool {
+	if len(ids) > 0 {
+		return false
+	}
+	fired := false
+	emptyAdminWarnOnce.Do(func() {
+		fired = true
+		logger.Warn("TELEGRAM_ADMIN_USER_IDS is empty: every member of the allowed chats can run mutating commands (/interval, /addsub, /nodeadd, ...). Set explicit admin user IDs to restrict mutations to named accounts.")
+	})
+	return fired
 }

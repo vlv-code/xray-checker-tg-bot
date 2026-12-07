@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"xray-checker/authlimit"
 	"xray-checker/checker"
 	"xray-checker/logger"
 	"xray-checker/metrics"
@@ -86,6 +88,12 @@ type Registry struct {
 	cfgSource  func(nodeName string) *NodeConfigSync
 	nodesStore *NodesStore
 	staleCap   time.Duration // 0 = no cap; use node's reported interval
+	// authLimiter is the per-IP brute-force limiter for bearer authentication
+	// failures on the ingest endpoint (wave Q-C). Defaults to the web
+	// basic-auth contract (5 failures / 30s lock / 1min window); test DI via
+	// SetAuthLimiter. Guarded by mu (setters at startup/test time, readers
+	// per request).
+	authLimiter *authlimit.Limiter
 	// audits holds the latest background Check-Host audit results per node,
 	// keyed by target address (bare host for UDP targets).
 	audits map[string]map[string]checker.CheckHostSummary
@@ -101,6 +109,9 @@ func NewRegistry(cfgs []NodeConfig, subs NodeSubsSource, asn LookupFunc) *Regist
 		subs:    subs,
 		asn:     asn,
 		audits:  make(map[string]map[string]checker.CheckHostSummary),
+		// Wave Q-C: ingest brute-force lockout, same defaults as the web
+		// basic-auth middleware (authlimit shared package).
+		authLimiter: authlimit.NewLimiter(5, 30*time.Second, time.Minute),
 	}
 	for _, cfg := range cfgs {
 		// Canonical representation: store the token hashed so cfg.Token and
@@ -335,6 +346,24 @@ func (r *Registry) NodeExists(name string) bool {
 	return ok
 }
 
+// SetAuthLimiter replaces the ingest brute-force limiter (test DI; nil is
+// ignored — the default stays in place).
+func (r *Registry) SetAuthLimiter(l *authlimit.Limiter) {
+	if l == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.authLimiter = l
+}
+
+// ingestLimiter returns the current limiter under the registry read lock.
+func (r *Registry) ingestLimiter() *authlimit.Limiter {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.authLimiter
+}
+
 // HandleReport returns the HTTP handler for POST /api/v1/nodes/report.
 func (r *Registry) HandleReport() http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
@@ -342,10 +371,29 @@ func (r *Registry) HandleReport() http.HandlerFunc {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		// Wave Q-C: per-IP brute-force lockout in front of the bearer auth.
+		// Reuses the web basic-auth AuthLimiter semantics (shared authlimit
+		// package): N failures lock the IP out; while locked EVERY request
+		// from that IP — correct token included — gets 429 + Retry-After
+		// (same contract as the web middleware; the node reporter treats any
+		// non-200 as retryable and re-reports on its next cycle).
+		lim := r.ingestLimiter()
+		ip := authlimit.ClientIP(req)
+		if lim != nil && lim.IsLocked(ip) {
+			w.Header().Set("Retry-After", strconv.Itoa(max(1, int(lim.LockDuration().Seconds()))))
+			http.Error(w, "too many failed authentication attempts", http.StatusTooManyRequests)
+			return
+		}
 		name, ok := r.authenticate(req.Header.Get("Authorization"))
 		if !ok {
+			if lim != nil {
+				lim.RecordFailure(ip)
+			}
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
+		}
+		if lim != nil {
+			lim.RecordSuccess(ip)
 		}
 
 		var payload ReportPayload
